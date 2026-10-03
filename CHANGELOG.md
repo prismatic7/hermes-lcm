@@ -9,6 +9,18 @@ This repo also publishes GitHub Releases. This file is the repo-root release sur
 - Hide `lcm_retrieve` and `lcm_query_state` from both tool exposure paths when adaptive retrieval or assertions, respectively, are disabled.
 - Build the synthetic PEM redaction fixture at runtime so Hermes plugin security scanning no longer reports an embedded private key.
 - Declare the three registered hooks in plugin.yaml while retaining the 15 public context-engine tool schemas in the manifest.
+- **Sub-threshold replay cleanup no longer forces a full compaction.** When
+  ingest rewrote provider-visible messages into durable refs (externalization
+  stub, sensitive redaction, active-replay placeholder) and the session was
+  still far below the context threshold, preflight fell through to the
+  leaf-compaction loop and spent summarizer calls on a rewrite that was already
+  durable and deterministic. The cleanup-only path was gated solely on an
+  active compression-boundary cooldown, so the normal case — no boundary skip —
+  took the expensive path. It is now taken whenever the turn is provably below
+  a known threshold (and not in forced overflow); an unknown window
+  (`threshold_tokens == 0`) still falls through to normal compaction.
+  `_preflight_cleanup_only_due_to_boundary_cooldown` is now
+  `_preflight_cleanup_only`, which is what it means.
 
 ## v1.0.0-rc.1 - 2026-09-03
 
