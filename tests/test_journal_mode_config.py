@@ -39,9 +39,22 @@ def _mode(path):
 
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
+    """Isolate every test from this host's config and environment.
+
+    sma's profiles really do set ``database.journal_mode``, so a test that lets
+    the default path read the real config asserts the machine's setting instead
+    of the code's default. Stub the resolution and clear the override.
+    """
     monkeypatch.delenv("LCM_JOURNAL_MODE", raising=False)
     monkeypatch.setattr(db_bootstrap, "_journal_mode_config_warned", False)
-    yield
+    # Stub the HOST BOUNDARY, not the resolver: sma's profiles really do set
+    # ``database.journal_mode``, so a test that lets the default path read the
+    # real config asserts this machine's setting instead of the code's default.
+    import types
+
+    module = types.ModuleType("hermes_cli.config")
+    module.load_config_readonly = lambda: {}
+    monkeypatch.setitem(sys.modules, "hermes_cli.config", module)
 
 
 def _config_for(monkeypatch, mode):

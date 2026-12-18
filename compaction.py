@@ -164,7 +164,11 @@ class CompactionMixin:
                     self.threshold_tokens > 0
                     and max(rough, replay_rough) < self.threshold_tokens
                 )
-                if not force_overflow_requested and below_known_threshold:
+                if (
+                    not force_overflow_requested
+                    and below_known_threshold
+                    and not self._replay_diff_is_sensitive_redaction(messages, replay_messages)
+                ):
                     self._preflight_cleanup_only = True
                 return self._mark_preflight_compression_requested()
             if force_overflow_requested:
@@ -256,6 +260,35 @@ class CompactionMixin:
                     return True
                 if "[LCM sensitive redaction:" in replay_text:
                     return True
+            if original_msg.get("content") != replay_msg.get("content") and _contains_sensitive_redaction(
+                replay_msg.get("content")
+            ):
+                return True
+            if original_msg.get("tool_calls") != replay_msg.get("tool_calls") and _contains_sensitive_redaction(
+                replay_msg.get("tool_calls")
+            ):
+                return True
+        return False
+
+    def _replay_diff_is_sensitive_redaction(
+        self,
+        original_messages: List[Dict[str, Any]],
+        replay_messages: List[Dict[str, Any]],
+    ) -> bool:
+        """Whether the ingest rewrite that requested cleanup was a redaction.
+
+        LOCAL PATCH: redaction keeps the full compaction path. Redaction can drop
+        protected content, and compaction is what archives it and verifies that
+        archive; adopting a redaction through the cleanup-only path below
+        threshold would skip both. Only the deterministic stub and placeholder
+        rewrites — the ones that used to force a summarizer call for nothing —
+        take the fast path.
+        """
+        for original_msg, replay_msg in zip(original_messages, replay_messages):
+            original_text = text_content_for_pattern_matching(original_msg.get("content")) or ""
+            replay_text = text_content_for_pattern_matching(replay_msg.get("content")) or ""
+            if replay_text != original_text and "[LCM sensitive redaction:" in replay_text:
+                return True
             if original_msg.get("content") != replay_msg.get("content") and _contains_sensitive_redaction(
                 replay_msg.get("content")
             ):

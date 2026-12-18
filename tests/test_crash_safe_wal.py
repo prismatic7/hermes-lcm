@@ -44,7 +44,10 @@ class TestConfigureConnectionPragmas:
         real file — :memory: silently reports journal_mode='memory')."""
         return tmp_path / "test.db"
 
-    def test_journal_mode_is_wal(self, db_path: Path):
+    def test_journal_mode_is_wal(self, db_path: Path, monkeypatch):
+        # Pin the mode: this host's config sets database.journal_mode, and this
+        # test is about the pragma wiring, not config resolution.
+        monkeypatch.setenv("LCM_JOURNAL_MODE", "wal")
         conn = sqlite3.connect(str(db_path))
         configure_connection(conn)
         mode = conn.execute("PRAGMA journal_mode").fetchone()[0]

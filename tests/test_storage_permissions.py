@@ -86,7 +86,11 @@ def _assert_searchable_store_integrity(store: MessageStore) -> None:
     assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
 
 
-def test_message_store_creates_private_database_and_sidecars_under_umask_022(tmp_path):
+def test_message_store_creates_private_database_and_sidecars_under_umask_022(tmp_path, monkeypatch):
+    # Pin WAL: this test asserts the -wal/-shm sidecars, and a host whose config
+    # selects DELETE (database.journal_mode) legitimately produces neither. The
+    # subject here is artefact permissions, not mode selection.
+    monkeypatch.setenv("LCM_JOURNAL_MODE", "wal")
     db_path = tmp_path / "database" / "lcm.db"
 
     with _process_umask(0o022):
